@@ -12,12 +12,32 @@ jobs:
       - uses: actions/setup-java@v4
         with: {distribution: temurin, java-version: 17}
       - run: npm install
-      - run: mkdir -p www/lib && cp node_modules/html2canvas/dist/html2canvas.min.js node_modules/jspdf/dist/jspdf.umd.min.js node_modules/lottie-web/build/player/lottie.min.js www/lib/
+      - name: Bundle web libraries
+        run: |
+          mkdir -p www/lib/core www/lib/lang
+          cp node_modules/html2canvas/dist/html2canvas.min.js node_modules/jspdf/dist/jspdf.umd.min.js node_modules/lottie-web/build/player/lottie.min.js node_modules/tesseract.js/dist/tesseract.min.js node_modules/tesseract.js/dist/worker.min.js www/lib/
+          cp node_modules/tesseract.js-core/tesseract-core* www/lib/core/
+          for l in eng ben; do gunzip -c node_modules/@tesseract.js-data/$l/4.0.0_best_int/$l.traineddata.gz > www/lib/lang/$l.traineddata; done
+          cp docs/privacy.html www/
       - run: npx cap add android
       - run: npx capacitor-assets generate --android
       - run: npx cap sync android
-      - run: cd android && chmod +x gradlew && ./gradlew assembleDebug
+      - name: Build and sign
+        env:
+          KEY: ${{ secrets.KEYSTORE_BASE64 }}
+          PASS: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          test -n "$KEY" && test -n "$PASS" || { echo "Add KEYSTORE_BASE64 and KEYSTORE_PASSWORD secrets"; exit 1; }
+          echo "$KEY" | base64 -d > "$RUNNER_TEMP/key.jks"
+          sed -i "s/versionCode 1$/versionCode $GITHUB_RUN_NUMBER/" android/app/build.gradle
+          (cd android && chmod +x gradlew && ./gradlew assembleRelease bundleRelease)
+          BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
+          mkdir out
+          $BT/zipalign -p 4 android/app/build/outputs/apk/release/app-release-unsigned.apk out/aligned.apk
+          $BT/apksigner sign --ks "$RUNNER_TEMP/key.jks" --ks-key-alias formfill --ks-pass env:PASS --out out/formfill.apk out/aligned.apk
+          rm out/aligned.apk
+          jarsigner -keystore "$RUNNER_TEMP/key.jks" -storepass:env PASS -signedjar out/formfill.aab android/app/build/outputs/bundle/release/app-release.aab formfill
       - uses: actions/upload-artifact@v4
         with:
-          name: totthopotro-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          name: formfill-release
+          path: out/

@@ -1,4 +1,3 @@
 # FormFill
 
-Push to GitHub, then download the APK artifact from Actions > Build APK.
-Scanning needs internet. Login is a demo only.
+Set www/config.js, deploy worker/worker.js to Cloudflare, add the keystore secrets, then push.
