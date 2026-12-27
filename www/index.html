@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FormFill</title>
+<link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;600&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
+<script src="lib/html2canvas.min.js"></script><script src="lib/jspdf.umd.min.js"></script><script src="lib/lottie.min.js"></script>
+<style>
+:root{--bg:#eef3f1;--card:#fff;--ink:#14302b;--line:#b9cbc5;--brand:#0f6b58;color-scheme:light dark}
+@media(prefers-color-scheme:dark){:root{--bg:#0f1f1c;--card:#172c28;--ink:#e7f1ee;--line:#3b554f;--brand:#3fae93}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 'Hind Siliguri',sans-serif}
+main{max-width:640px;margin:auto;padding:16px}
+textarea,input,button{font:inherit;width:100%;padding:10px;margin:4px 0 10px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink)}
+button{background:var(--brand);border-color:var(--brand);color:#fff;font-weight:600}
+[hidden]{display:none!important}
+#sheet{background:#fff;color:#111;padding:24px;margin:12px 0;font-size:14px}
+#sheet h2{margin:0;border-bottom:3px solid #0f6b58}
+#sheet td{border-bottom:1px solid #ddd;padding:6px;vertical-align:top;word-break:break-word}
+#sheet table{width:100%;border-collapse:collapse}
+#pic{float:right;width:90px;height:115px;object-fit:cover;margin:8px}
+.mark{color:#b00020;font-weight:600;text-align:center;margin:8px 0}
+@media print{body{background:#fff}main>*:not(#editor),#editor>*:not(#sheet){display:none!important}}
+#splash{position:fixed;inset:0;background:#0f6b58;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;z-index:9}
+#anim{width:220px;height:220px}.logo{display:block;width:84px;border-radius:20px;margin:32px auto 8px}
+#login,#signup{text-align:center}.alt{background:transparent;color:var(--brand)}
+</style></head><body><div id="splash"><div id="anim"></div><h1>FormFill</h1><p>Scan once, fill in seconds</p></div><main>
+
+<section id="login">
+<img class="logo" src="icon.png" alt=""><h1>FormFill</h1><p>Demo login: enter any email and password.</p>
+<input id="em" type="email" placeholder="Email"><input id="pw" type="password" placeholder="Password">
+<button id="in">Log in</button><button class="alt" id="toSign">Create a new account</button>
+</section>
+<section id="signup" hidden><img class="logo" src="icon.png" alt=""><h1>Sign up</h1><p>Demo: your details are not stored.</p>
+<input id="sn" placeholder="Full name"><input id="se" type="email" placeholder="Email"><input id="sp" type="password" placeholder="Password">
+<button id="up">Create account</button><button class="alt" id="toLogin">Back to log in</button></section>
+
+<section id="dash" hidden><h1>Choose a template</h1><div id="list"></div>
+<h2>New template</h2><label>Scan a blank form to read its field names<input type="file" id="tpl" accept="image/*"></label>
+<p id="tstat" role="status"></p><input id="tname" placeholder="Template name">
+<textarea id="tfields" rows="8" placeholder="One field name per line"></textarea><button id="tsave">Save template</button></section>
+
+<section id="editor" hidden>
+<button id="back">Back to dashboard</button>
+<h2 id="name"></h2>
+<label>Passport or NID photo (to scan)<input type="file" id="doc" accept="image/*"></label>
+<p id="status" role="status"></p>
+<label>Applicant photo<input type="file" id="photo" accept="image/*"></label>
+<div id="fields"></div>
+<div id="sheet">
+<div class="mark">Draft information sheet. Not an official document.</div>
+<img id="pic" alt="" hidden><h2 id="title"></h2><table id="rows"></table>
+<div class="mark">Draft information sheet. Not an official document.</div>
+</div>
+<button id="pdf">Save or share PDF</button><button id="png">Save or share image</button>
+</section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const base=['Full name','Date of birth','Gender','Passport number','NID number','Expiry date','Address','Mobile','Email'];
+const T={'Visa preparation sheet':[...base,'Destination country','Occupation','Education','Work experience'],
+'Job application details':[...base,'Position','Education','Experience'],
+'General bio-data':[...base,"Father's name","Mother's name",'Education']};
+function show(p){['login','signup','dash','editor'].forEach(s=>$(s).hidden=s!==p)}
+$('in').onclick=()=>{if($('em').value&&$('pw').value)show('dash')};
+$('back').onclick=()=>show('dash');
+let mine={};try{mine=JSON.parse(localStorage.getItem('templates'))||{}}catch(e){}
+const store=m=>{try{localStorage.setItem('templates',JSON.stringify(m));mine=m;return true}catch(e){return false}};
+function draw(){
+ $('list').innerHTML='';
+ for(const n of [...Object.keys(T),...Object.keys(mine)]){
+  const b=document.createElement('button');b.textContent=n;b.onclick=()=>open_(n);$('list').append(b);
+  if(n in mine){const d=document.createElement('button');d.className='alt';d.textContent='Delete '+n;
+   d.onclick=()=>{if(confirm('Delete this template?')){const m={...mine};delete m[n];store(m);draw()}};$('list').append(d)}
+ }
+}
+draw();
+$('tpl').onchange=async e=>{
+ const f=e.target.files[0];if(!f)return;$('tstat').textContent='Reading the form…';
+ try{const w=await Tesseract.createWorker('eng');const r=await w.recognize(f);await w.terminate();
+  const found=r.data.text.split('\n').filter(l=>l.includes(':')).map(l=>l.split(':')[0].trim()).filter(l=>l.length>1&&l.length<50);
+  $('tfields').value=[...new Set(found)].join('\n');
+  $('tstat').textContent=found.length?'Check the field names, then save.':'No field names found. Type them below.'}
+ catch(err){$('tstat').textContent='Scan failed. Check your internet, or type the field names.'}
+};
+$('tsave').onclick=()=>{
+ const n=$('tname').value.trim(),f=[...new Set($('tfields').value.split('\n').map(x=>x.trim()).filter(Boolean))];
+ if(!n||!f.length){$('tstat').textContent='Add a template name and at least one field.';return}
+ if(n in T){$('tstat').textContent='That name is already used. Choose another.';return}
+ if(!store({...mine,[n]:f})){$('tstat').textContent='Could not save on this device.';return}
+ $('tname').value=$('tfields').value=$('tpl').value='';$('tstat').textContent='Template saved.';draw();
+};
+let inputs={},cells={};
+function set(k,v){if(inputs[k]&&v){inputs[k].value=v;cells[k].textContent=v}}
+function open_(n){
+ $('name').textContent=$('title').textContent=n;
+ $('fields').innerHTML='';$('rows').innerHTML='';inputs={};cells={};
+ $('doc').value=$('photo').value='';$('pic').hidden=true;$('status').textContent='';
+ for(const k of T[n]||mine[n]){
+  const l=document.createElement('label'),i=document.createElement('input');
+  l.append(k,i);$('fields').append(l);
+  const r=$('rows').insertRow();r.insertCell().textContent=k;
+  cells[k]=r.insertCell();inputs[k]=i;i.oninput=()=>cells[k].textContent=i.value;
+ }
+ show('editor');
+}
+$('photo').onchange=e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{$('pic').src=r.result;$('pic').hidden=false};r.readAsDataURL(f)};
+const date=(s,birth)=>{let y=+s.slice(0,2);y+=birth&&y>new Date().getFullYear()%100?1900:2000;return s.slice(4)+'/'+s.slice(2,4)+'/'+y};
+function parse(t){
+ const lines=t.split('\n').map(x=>x.replace(/\s/g,''));
+ const i=lines.findIndex(x=>/^P[A-Z<]BGD|^P<[A-Z]{3}/.test(x));
+ if(i>=0&&lines[i+1]){
+  const [sur,given='']=lines[i].slice(5).split('<<'),m=lines[i+1];
+  set('Full name',(given+' '+sur).replace(/</g,' ').trim());
+  set('Passport number',m.slice(0,9).replace(/</g,''));
+  if(/^\d{6}$/.test(m.slice(13,19)))set('Date of birth',date(m.slice(13,19),true));
+  set('Gender',{M:'Male',F:'Female'}[m[20]]);
+  if(/^\d{6}$/.test(m.slice(21,27)))set('Expiry date',date(m.slice(21,27)));
+  return;
+ }
+ const g=r=>(t.match(r)||[])[1]?.trim();
+ set('Full name',g(/Name\s*[:：]?\s*([A-Za-z. ]+)/));
+ set('Date of birth',g(/Birth\s*[:：]?\s*(\d{1,2}\s*\w{3}\s*\d{4})/i));
+ set('NID number',g(/(?:ID\s*NO|NID)\s*[:：.]?\s*([\d ]{10,20})/i));
+ set("Father's name",g(/পিতা\s*[:：]?\s*(.+)/));
+ set("Mother's name",g(/মাতা\s*[:：]?\s*(.+)/));
+}
+$('doc').onchange=async e=>{
+ const f=e.target.files[0];if(!f)return;
+ $('status').textContent='Scanning, please wait…';
+ try{const w=await Tesseract.createWorker(['eng','ben']);const r=await w.recognize(f);await w.terminate();
+  parse(r.data.text);
+  for(const k in inputs){if(inputs[k].value)continue;const q=k.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');set(k,r.data.text.match(new RegExp(q+'[ \\t]*:[ \\t]*(.+)','i'))?.[1].trim())}$('status').textContent='Scan finished. Check every field against the original.'}
+ catch(err){$('status').textContent='Scan failed. Check your internet and choose the photo again, or type the details.'}
+};
+const shot=()=>html2canvas($('sheet'),{scale:2,backgroundColor:'#fff'});
+async function save(name,url){
+ const P=window.Capacitor?.Plugins;
+ if(P?.Filesystem){
+  const f=await P.Filesystem.writeFile({path:name,data:url.split(',')[1],directory:'CACHE'});
+  await P.Share.share({files:[f.uri]});
+ }else{const a=document.createElement('a');a.href=url;a.download=name;a.click()}
+}
+$('png').onclick=async()=>save('totthopotro.png',(await shot()).toDataURL());
+$('pdf').onclick=async()=>{const c=await shot(),p=new jspdf.jsPDF('p','mm','a4');
+ const k=Math.min(210/c.width,297/c.height);
+ p.addImage(c.toDataURL('image/jpeg',.92),'JPEG',0,0,c.width*k,c.height*k);
+ save('totthopotro.pdf',p.output('datauristring'))};
+$('toSign').onclick=()=>show('signup');$('toLogin').onclick=()=>show('login');
+$('up').onclick=()=>{if($('sn').value&&$('se').value&&$('sp').value)show('dash')};
+lottie.loadAnimation({container:$('anim'),renderer:'svg',loop:true,autoplay:true,path:'splash.json'});
+setTimeout(()=>$('splash').hidden=true,3000);
+</script></body></html>
