@@ -3,10 +3,10 @@
   "version": "1.0.0",
   "private": true,
   "dependencies": {
-    "@capacitor/android": "6.2.0",
-    "@capacitor/core": "6.2.0",
-    "@capacitor/filesystem": "6.0.3",
-    "@capacitor/share": "6.0.3",
+    "@capacitor/android": "^8.0.0",
+    "@capacitor/core": "^8.0.0",
+    "@capacitor/filesystem": "^8.0.0",
+    "@capacitor/share": "^8.0.0",
     "html2canvas": "1.4.1",
     "jspdf": "2.5.2",
     "lottie-web": "5.12.2",
@@ -14,10 +14,11 @@
     "tesseract.js-core": "5.1.1",
     "@tesseract.js-data/eng": "1.0.0",
     "@tesseract.js-data/ben": "1.0.0",
-    "pdf-lib": "1.17.1"
+    "pdf-lib": "1.17.1",
+    "@capacitor-mlkit/document-scanner": "8.2.2"
   },
   "devDependencies": {
-    "@capacitor/cli": "6.2.0",
+    "@capacitor/cli": "^8.0.0",
     "@capacitor/assets": "3.0.5"
   }
 }

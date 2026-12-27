@@ -42,7 +42,7 @@ button{background:var(--brand);border-color:var(--brand);color:#fff;font-weight:
 <section id="editor" hidden>
 <button id="back">Back to dashboard</button>
 <h2 id="name"></h2>
-<label>Passport or NID photo (to scan)<input type="file" id="doc" accept="image/*" multiple></label>
+<label>Passport or NID photo (to scan)<button id="cam">Scan with camera</button><input type="file" id="doc" accept="image/*" multiple></label>
 <label><input type="checkbox" id="ai" style="width:auto"> Use AI scan (sends this photo to our server and Google)</label><p id="status" role="status"></p>
 <label>Applicant photo<input type="file" id="photo" accept="image/*"></label>
 <select id="who" style="width:100%;padding:10px"></select><button class="alt" id="keep">Save this applicant on this phone</button><button class="alt" id="forget">Delete selected applicant</button><div id="fields"></div>
@@ -151,6 +151,16 @@ $('doc').onchange=async e=>{
  }
  const empty=Object.values(inputs).filter(i=>!i.value).length;
  $('status').textContent=(bad.length?'Failed: '+bad.join('; ')+'. ':'Scan finished. ')+(fell?'AI was unavailable, so offline scan was used. ':'')+empty+' fields are still empty. Check every field.';
+};
+$('cam').onclick=async()=>{
+ const S=window.Capacitor?.Plugins?.DocumentScanner;
+ if(!S)return $('status').textContent='Camera scanner works only in the Android app.';
+ try{
+  if(!(await S.isGoogleDocumentScannerModuleAvailable()).available){await S.installGoogleDocumentScannerModule();return $('status').textContent='Downloading the scanner. Try again in a minute.'}
+  const r=await S.scanDocument({galleryImportAllowed:true,pageLimit:5,resultFormats:'JPEG',scannerMode:'FULL'});
+  const files=await Promise.all(r.scannedImages.map(async(u,i)=>{const b=await(await fetch(Capacitor.convertFileSrc(u))).blob();b.name='page '+(i+1);return b}));
+  await $('doc').onchange({target:{files}});
+ }catch(e){$('status').textContent='Scanner: '+(e.message||e)}
 };
 const people=()=>{try{return JSON.parse(localStorage.getItem('people'))||{}}catch(e){return{}}};
 function listPeople(){const w=$('who');w.length=0;w.add(new Option('Load a saved applicant…',''));for(const n in people())w.add(new Option(n,n))}
