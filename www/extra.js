@@ -86,7 +86,7 @@ save=async(name,url)=>{const S=window.Capacitor?.Plugins;
  await S.Share.share({files:[f.uri]})};
 const search=el('input',{type:'search',placeholder:'Search templates and files',oninput:()=>{const q=search.value.toLowerCase();for(const b of [...$('list').children,...recent.children])b.hidden=!b.textContent.toLowerCase().includes(q)}});
 const title=tabs.Home.querySelector('h1');title.replaceWith(el('h2',{textContent:'Templates'}));
-tabs.Home.prepend(el('div',{className:'hero',innerHTML:'<h1>FormFill</h1><p>Scan once, fill in seconds</p>'}),search,tools);
+tabs.Home.prepend(el('div',{className:'hero',innerHTML:'<h1>CodeOrbit Scan</h1><p>Scan once, fill in seconds</p>'}),search,tools);
 tabs.Home.append(el('h2',{textContent:'Recent files'}),recent);drawRecent();
 
 // PDF page tools, compress, sign
