@@ -18,6 +18,7 @@ jobs:
           cp node_modules/html2canvas/dist/html2canvas.min.js node_modules/jspdf/dist/jspdf.umd.min.js node_modules/lottie-web/build/player/lottie.min.js node_modules/tesseract.js/dist/tesseract.min.js node_modules/tesseract.js/dist/worker.min.js www/lib/
           cp node_modules/pdf-lib/dist/pdf-lib.min.js www/lib/
           cp node_modules/pdfjs-dist/build/pdf.min.js node_modules/pdfjs-dist/build/pdf.worker.min.js www/lib/
+          cp node_modules/jsqr/dist/jsQR.js www/lib/
           cp node_modules/tesseract.js-core/tesseract-core* www/lib/core/
           for l in eng ben; do gunzip -c node_modules/@tesseract.js-data/$l/4.0.0_best_int/$l.traineddata.gz > www/lib/lang/$l.traineddata; done
           cp docs/privacy.html www/

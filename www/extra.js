@@ -46,12 +46,12 @@ let away=0;document.addEventListener('visibilitychange',()=>{if(document.hidden)
 const newPin=el('input',{type:'password',inputMode:'numeric',placeholder:'New PIN (4 or more digits)'}),smsg=el('p');
 const restore=el('input',{type:'file',accept:'.json,application/json'});
 restore.onchange=async()=>{try{const d=JSON.parse(await restore.files[0].text());
- for(const k of ['templates','people'])if(d[k])localStorage.setItem(k,JSON.stringify({...JSON.parse(localStorage.getItem(k)||'{}'),...d[k]}));location.reload()}
+ for(const k of ['templates','people','clients'])if(d[k])localStorage.setItem(k,JSON.stringify({...JSON.parse(localStorage.getItem(k)||'{}'),...d[k]}));location.reload()}
  catch(e){smsg.textContent='That is not a valid backup file.'}};
 tabs.Settings.prepend(el('h2',{textContent:'Security'}),newPin,
  el('button',{textContent:'Set PIN',onclick:async()=>{if(!/^\d{4,}$/.test(newPin.value))return smsg.textContent='Use at least 4 digits.';localStorage.setItem('pin',await hash(newPin.value));newPin.value='';smsg.textContent='PIN saved.'}}),
  el('h2',{textContent:'Backup'}),
- el('button',{className:'alt',textContent:'Export backup',onclick:()=>{const d={templates:mine,people:people()};save('formfill-backup.json','data:application/json;base64,'+btoa(unescape(encodeURIComponent(JSON.stringify(d)))))}}),
+ el('button',{className:'alt',textContent:'Export backup',onclick:()=>{const d={templates:mine,people:people(),clients:JSON.parse(localStorage.getItem('clients')||'{}')};save('formfill-backup.json','data:application/json;base64,'+btoa(unescape(encodeURIComponent(JSON.stringify(d)))))}}),
  el('label',{textContent:'Restore from backup'}),restore,smsg);
 
 // home screen
