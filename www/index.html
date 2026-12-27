@@ -3,7 +3,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>FormFill</title>
 <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;600&display=swap" rel="stylesheet">
-<script src="lib/tesseract.min.js"></script><script src="config.js"></script>
+<script src="lib/tesseract.min.js"></script><script src="lib/pdf-lib.min.js"></script><script src="config.js"></script>
 <script src="lib/html2canvas.min.js"></script><script src="lib/jspdf.umd.min.js"></script><script src="lib/lottie.min.js"></script>
 <style>
 :root{--bg:#eef3f1;--card:#fff;--ink:#14302b;--line:#b9cbc5;--brand:#0f6b58;color-scheme:light dark}
@@ -35,7 +35,7 @@ button{background:var(--brand);border-color:var(--brand);color:#fff;font-weight:
 <button id="up">Create account</button><button class="alt" id="toLogin">Back to log in</button></section>
 
 <section id="dash" hidden><h1>Choose a template</h1><div id="list"></div><button class="alt" id="out">Log out</button><button class="alt" id="del">Delete account</button><p><a href="privacy.html">Privacy policy</a></p>
-<h2>New template</h2><label>Scan a blank form to read its field names<input type="file" id="tpl" accept="image/*"></label>
+<h2>Fill a PDF form</h2><label>Choose a fillable PDF<input type="file" id="form" accept="application/pdf"></label><p id="fstat" role="status"></p><h2>New template</h2><label>Scan a blank form to read its field names<input type="file" id="tpl" accept="image/*"></label>
 <p id="tstat" role="status"></p><input id="tname" placeholder="Template name">
 <textarea id="tfields" rows="8" placeholder="One field name per line"></textarea><button id="tsave">Save template</button></section>
 
@@ -89,12 +89,17 @@ $('tsave').onclick=()=>{
  $('tname').value=$('tfields').value=$('tpl').value='';$('tstat').textContent='Template saved.';draw();
 };
 let inputs={},cells={};
-function set(k,v){if(inputs[k]&&v){inputs[k].value=v;cells[k].textContent=v}}
+const alias={'Full name':/^(applicant.?s? ?)?(full ?)?name$/i,'Family name':/family|surname|last.?name/i,'Given names':/given|first.?name/i,
+'Date of birth':/birth.?date|date.?of.?birth|dob/i,'Passport number':/passport.*(no|num)/i,'NID number':/nid|national.?id/i,'Expiry date':/expir/i,'Gender':/gender|sex/i};
+let pdf=null,temp={};
+function set(k,v){if(!v)return;
+ for(const x of inputs[k]?[k]:Object.keys(inputs).filter(x=>alias[k]?.test(x))){inputs[x].value=v;cells[x].textContent=v}}
 function open_(n){
+ $('sheet').hidden=$('png').hidden=n in temp;if(!(n in temp))pdf=null;
  $('name').textContent=$('title').textContent=n;
  $('fields').innerHTML='';$('rows').innerHTML='';inputs={};cells={};
  $('doc').value=$('photo').value='';$('pic').hidden=true;$('status').textContent='';
- for(const k of T[n]||mine[n]){
+ for(const k of T[n]||mine[n]||temp[n]){
   const l=document.createElement('label'),i=document.createElement('input');
   l.append(k,i);$('fields').append(l);
   const r=$('rows').insertRow();r.insertCell().textContent=k;
@@ -109,6 +114,7 @@ function parse(t){
  const i=lines.findIndex(x=>/^P[A-Z<]BGD|^P<[A-Z]{3}/.test(x));
  if(i>=0&&lines[i+1]){
   const [sur,given='']=lines[i].slice(5).split('<<'),m=lines[i+1];
+  set('Family name',sur.replace(/</g,' ').trim());set('Given names',given.replace(/</g,' ').trim());
   set('Full name',(given+' '+sur).replace(/</g,' ').trim());
   set('Passport number',m.slice(0,9).replace(/</g,''));
   if(/^\d{6}$/.test(m.slice(13,19)))set('Date of birth',date(m.slice(13,19),true));
@@ -132,11 +138,24 @@ $('doc').onchange=async e=>{
    if(!r.ok)throw Error(r.status===401?'Log in again.':'AI scan failed. Untick it to scan offline.');
    const d=await r.json();for(const k in d)set(k,String(d[k]??''));
   }else{
-   const w=await ocr(['eng','ben']),t=(await w.recognize(f)).data.text;await w.terminate();parse(t);
+   const w=await ocr(['eng','ben']),t=(await w.recognize(await clean(f))).data.text;await w.terminate();parse(t);
    for(const k in inputs){if(inputs[k].value)continue;const q=k.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');set(k,t.match(new RegExp(q+'[ \\t]*:[ \\t]*(.+)','i'))?.[1].trim())}
   }
   $('status').textContent='Scan finished. Check every field against the original.';
  }catch(err){$('status').textContent=err.message||'Scan failed. Type the details instead.'}
+};
+async function clean(f){
+ const b=await createImageBitmap(f),k=2000/Math.max(b.width,b.height),c=document.createElement('canvas');
+ c.width=b.width*k;c.height=b.height*k;const g=c.getContext('2d');g.filter='grayscale(1) contrast(1.4)';g.drawImage(b,0,0,c.width,c.height);return c;
+}
+$('form').onchange=async e=>{
+ const f=e.target.files[0];if(!f)return;
+ try{pdf=await PDFLib.PDFDocument.load(await f.arrayBuffer());
+  const names=pdf.getForm().getFields().filter(x=>x instanceof PDFLib.PDFTextField).map(x=>x.getName());
+  if(!names.length)throw Error('This PDF has no fillable boxes.');
+  temp={[f.name]:names};$('fstat').textContent='';open_(f.name)}
+ catch(err){$('fstat').textContent=err.message}
+ e.target.value='';
 };
 const ocr=l=>Tesseract.createWorker(l,1,{workerPath:'lib/worker.min.js',corePath:'lib/core',langPath:'lib/lang',gzip:false,workerBlobURL:false});
 let token='';
@@ -171,7 +190,12 @@ async function save(name,url){
  }else{const a=document.createElement('a');a.href=url;a.download=name;a.click()}
 }
 $('png').onclick=async()=>save('totthopotro.png',(await shot()).toDataURL());
-$('pdf').onclick=async()=>{const c=await shot(),p=new jspdf.jsPDF('p','mm','a4');
+$('pdf').onclick=async()=>{
+ if(pdf){try{const form=pdf.getForm();
+   for(const k in inputs)if(inputs[k].value)form.getTextField(k).setText(inputs[k].value);
+   return await save('filled-form.pdf',await pdf.saveAsBase64({dataUri:true}))}
+  catch(err){return $('status').textContent='Could not fill: '+err.message+' (use English letters)'}}
+ const c=await shot(),p=new jspdf.jsPDF('p','mm','a4');
  const k=Math.min(210/c.width,297/c.height);
  p.addImage(c.toDataURL('image/jpeg',.92),'JPEG',0,0,c.width*k,c.height*k);
  save('totthopotro.pdf',p.output('datauristring'))};
