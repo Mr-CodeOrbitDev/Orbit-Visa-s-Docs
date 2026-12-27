@@ -23,7 +23,7 @@ button{background:var(--brand);border-color:var(--brand);color:#fff;font-weight:
 #splash{position:fixed;inset:0;background:#0f6b58;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;z-index:9}
 #anim{width:220px;height:220px}.logo{display:block;width:84px;border-radius:20px;margin:32px auto 8px}
 #login,#signup{text-align:center}.alt{background:transparent;color:var(--brand)}
-</style></head><body><div id="splash"><div id="anim"></div><h1>FormFill</h1><p>Scan once, fill in seconds</p></div><main>
+</style><link rel="stylesheet" href="ui.css"></head><body><div id="splash"><div id="anim"></div><h1>FormFill</h1><p>Scan once, fill in seconds</p></div><main>
 
 <section id="login">
 <img class="logo" src="icon.png" alt=""><h1>FormFill</h1><p>Log in with your verified email.</p>
@@ -134,7 +134,7 @@ $('ai').onchange=()=>localStorage.setItem('ai',$('ai').checked?'1':'0');
 async function online(f){
  const r=await fetch(CONFIG.workerUrl,{method:'POST',headers:{Authorization:'Bearer '+token},body:JSON.stringify({image:await shrink(f),fields:Object.keys(inputs)})});
  if(!r.ok)throw Error('AI '+r.status);const d=await r.json();
- for(const k in d)if(inputs[k]&&!inputs[k].value)set(k,String(d[k]??''));
+ for(const k in d)if(inputs[k])set(k,String(d[k]??''));
 }
 async function offline(f){
  const w=await ocr(['eng','ben']),t=(await w.recognize(await clean(f))).data.text;await w.terminate();parse(t);
@@ -242,4 +242,4 @@ $('toSign').onclick=()=>show('signup');$('toLogin').onclick=()=>show('login');
 $('up').onclick=()=>{if($('sn').value&&$('se').value&&$('sp').value)show('dash')};
 lottie.loadAnimation({container:$('anim'),renderer:'svg',loop:true,autoplay:true,path:'splash.json'});
 setTimeout(()=>$('splash').hidden=true,3000);
-</script></body></html>
+</script><script src="extra.js"></script></body></html>
