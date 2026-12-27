@@ -214,7 +214,7 @@ $('up').onclick=async()=>{try{
  $('sp').value='';show('login');msg('Check your email for the verification link.')}catch(e){msg(e.message)}};
 $('out').onclick=()=>{token='';show('login')};
 $('del').onclick=async()=>{if(!confirm('Delete your account and saved templates?'))return;
- try{await auth('delete',{idToken:token});store({});localStorage.removeItem('people');draw();token='';show('login');msg('Account deleted.')}catch(e){alert('Log in again, then retry.')}};
+ try{await auth('delete',{idToken:token});store({});localStorage.removeItem('recent');localStorage.removeItem('people');draw();token='';show('login');msg('Account deleted.')}catch(e){alert('Log in again, then retry.')}};
 async function shrink(f){
  const b=await createImageBitmap(f),k=Math.min(1,1600/Math.max(b.width,b.height)),c=document.createElement('canvas');
  c.width=b.width*k;c.height=b.height*k;c.getContext('2d').drawImage(b,0,0,c.width,c.height);
