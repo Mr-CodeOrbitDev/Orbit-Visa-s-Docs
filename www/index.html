@@ -42,10 +42,10 @@ button{background:var(--brand);border-color:var(--brand);color:#fff;font-weight:
 <section id="editor" hidden>
 <button id="back">Back to dashboard</button>
 <h2 id="name"></h2>
-<label>Passport or NID photo (to scan)<input type="file" id="doc" accept="image/*"></label>
+<label>Passport or NID photo (to scan)<input type="file" id="doc" accept="image/*" multiple></label>
 <label><input type="checkbox" id="ai" style="width:auto"> Use AI scan (sends this photo to our server and Google)</label><p id="status" role="status"></p>
 <label>Applicant photo<input type="file" id="photo" accept="image/*"></label>
-<div id="fields"></div>
+<select id="who" style="width:100%;padding:10px"></select><button class="alt" id="keep">Save this applicant on this phone</button><button class="alt" id="forget">Delete selected applicant</button><div id="fields"></div>
 <div id="sheet">
 <div class="mark">Draft information sheet. Not an official document.</div>
 <img id="pic" alt="" hidden><h2 id="title"></h2><table id="rows"></table>
@@ -105,7 +105,7 @@ function open_(n){
   const r=$('rows').insertRow();r.insertCell().textContent=k;
   cells[k]=r.insertCell();inputs[k]=i;i.oninput=()=>cells[k].textContent=i.value;
  }
- show('editor');
+ listPeople();show('editor');
 }
 $('photo').onchange=e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{$('pic').src=r.result;$('pic').hidden=false};r.readAsDataURL(f)};
 const date=(s,birth)=>{let y=+s.slice(0,2);y+=birth&&y>new Date().getFullYear()%100?1900:2000;return s.slice(4)+'/'+s.slice(2,4)+'/'+y};
@@ -129,21 +129,38 @@ function parse(t){
  set("Father's name",g(/পিতা\s*[:：]?\s*(.+)/));
  set("Mother's name",g(/মাতা\s*[:：]?\s*(.+)/));
 }
+$('ai').checked=localStorage.getItem('ai')==='1';
+$('ai').onchange=()=>localStorage.setItem('ai',$('ai').checked?'1':'0');
+async function online(f){
+ const r=await fetch(CONFIG.workerUrl,{method:'POST',headers:{Authorization:'Bearer '+token},body:JSON.stringify({image:await shrink(f),fields:Object.keys(inputs)})});
+ if(!r.ok)throw Error('AI '+r.status);const d=await r.json();
+ for(const k in d)if(inputs[k]&&!inputs[k].value)set(k,String(d[k]??''));
+}
+async function offline(f){
+ const w=await ocr(['eng','ben']),t=(await w.recognize(await clean(f))).data.text;await w.terminate();parse(t);
+ for(const k in inputs){if(inputs[k].value)continue;const q=k.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');set(k,t.match(new RegExp(q+'[ \\t]*:[ \\t]*(.+)','i'))?.[1].trim())}
+}
 $('doc').onchange=async e=>{
- const f=e.target.files[0];if(!f)return;
- $('status').textContent='Scanning, please wait…';
- try{
-  if($('ai').checked){
-   const r=await fetch(CONFIG.workerUrl,{method:'POST',headers:{Authorization:'Bearer '+token},body:JSON.stringify({image:await shrink(f),fields:Object.keys(inputs)})});
-   if(!r.ok)throw Error(r.status===401?'Log in again.':'AI scan failed. Untick it to scan offline.');
-   const d=await r.json();for(const k in d)set(k,String(d[k]??''));
-  }else{
-   const w=await ocr(['eng','ben']),t=(await w.recognize(await clean(f))).data.text;await w.terminate();parse(t);
-   for(const k in inputs){if(inputs[k].value)continue;const q=k.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');set(k,t.match(new RegExp(q+'[ \\t]*:[ \\t]*(.+)','i'))?.[1].trim())}
-  }
-  $('status').textContent='Scan finished. Check every field against the original.';
- }catch(err){$('status').textContent=err.message||'Scan failed. Type the details instead.'}
+ const files=[...e.target.files],bad=[];let fell=false,n=0;
+ for(const f of files){
+  $('status').textContent=`Scanning ${++n} of ${files.length}…`;
+  try{
+   if($('ai').checked&&CONFIG.workerUrl.startsWith('https://')){try{await online(f);continue}catch(x){fell=true}}
+   await offline(f);
+  }catch(x){bad.push(f.name+': '+(x.message||x))}
+ }
+ const empty=Object.values(inputs).filter(i=>!i.value).length;
+ $('status').textContent=(bad.length?'Failed: '+bad.join('; ')+'. ':'Scan finished. ')+(fell?'AI was unavailable, so offline scan was used. ':'')+empty+' fields are still empty. Check every field.';
 };
+const people=()=>{try{return JSON.parse(localStorage.getItem('people'))||{}}catch(e){return{}}};
+function listPeople(){const w=$('who');w.length=0;w.add(new Option('Load a saved applicant…',''));for(const n in people())w.add(new Option(n,n))}
+$('keep').onclick=()=>{
+ const d={};for(const k in inputs)if(inputs[k].value)d[k]=inputs[k].value;
+ const n=d['Full name']||[d['Given names'],d['Family name']].filter(Boolean).join(' ')||d['Passport number'];
+ if(!n)return $('status').textContent='Fill in a name or passport number first.';
+ localStorage.setItem('people',JSON.stringify({...people(),[n]:d}));listPeople();$('status').textContent='Saved: '+n};
+$('who').onchange=()=>{const d=people()[$('who').value];for(const k in d||{})set(k,d[k])};
+$('forget').onclick=()=>{const p=people();delete p[$('who').value];localStorage.setItem('people',JSON.stringify(p));listPeople()};
 async function clean(f){
  const b=await createImageBitmap(f),k=2000/Math.max(b.width,b.height),c=document.createElement('canvas');
  c.width=b.width*k;c.height=b.height*k;const g=c.getContext('2d');g.filter='grayscale(1) contrast(1.4)';g.drawImage(b,0,0,c.width,c.height);return c;
@@ -175,7 +192,7 @@ $('up').onclick=async()=>{try{
  $('sp').value='';show('login');msg('Check your email for the verification link.')}catch(e){msg(e.message)}};
 $('out').onclick=()=>{token='';show('login')};
 $('del').onclick=async()=>{if(!confirm('Delete your account and saved templates?'))return;
- try{await auth('delete',{idToken:token});store({});draw();token='';show('login');msg('Account deleted.')}catch(e){alert('Log in again, then retry.')}};
+ try{await auth('delete',{idToken:token});store({});localStorage.removeItem('people');draw();token='';show('login');msg('Account deleted.')}catch(e){alert('Log in again, then retry.')}};
 async function shrink(f){
  const b=await createImageBitmap(f),k=Math.min(1,1600/Math.max(b.width,b.height)),c=document.createElement('canvas');
  c.width=b.width*k;c.height=b.height*k;c.getContext('2d').drawImage(b,0,0,c.width,c.height);
