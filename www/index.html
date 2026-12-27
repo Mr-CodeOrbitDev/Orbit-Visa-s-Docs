@@ -3,7 +3,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>FormFill</title>
 <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;600&display=swap" rel="stylesheet">
-<script src="lib/tesseract.min.js"></script><script src="lib/pdf-lib.min.js"></script><script src="config.js"></script>
+<script src="lib/tesseract.min.js"></script><script src="lib/pdf-lib.min.js"></script><script src="lib/pdf.min.js"></script><script src="config.js"></script>
 <script src="lib/html2canvas.min.js"></script><script src="lib/jspdf.umd.min.js"></script><script src="lib/lottie.min.js"></script>
 <style>
 :root{--bg:#eef3f1;--card:#fff;--ink:#14302b;--line:#b9cbc5;--brand:#0f6b58;color-scheme:light dark}
@@ -42,7 +42,7 @@ button{background:var(--brand);border-color:var(--brand);color:#fff;font-weight:
 <section id="editor" hidden>
 <button id="back">Back to dashboard</button>
 <h2 id="name"></h2>
-<label>Passport or NID photo (to scan)<button id="cam">Scan with camera</button><input type="file" id="doc" accept="image/*" multiple></label>
+<label>Passport or NID: photo or PDF (to scan)<button id="cam">Scan with camera</button><input type="file" id="doc" accept="image/*,application/pdf" multiple></label>
 <label><input type="checkbox" id="ai" style="width:auto"> Use AI scan (sends this photo to our server and Google)</label><p id="status" role="status"></p>
 <label>Applicant photo<input type="file" id="photo" accept="image/*"></label>
 <select id="who" style="width:100%;padding:10px"></select><button class="alt" id="keep">Save this applicant on this phone</button><button class="alt" id="forget">Delete selected applicant</button><div id="fields"></div>
@@ -141,7 +141,8 @@ async function offline(f){
  for(const k in inputs){if(inputs[k].value)continue;const q=k.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');set(k,t.match(new RegExp(q+'[ \\t]*:[ \\t]*(.+)','i'))?.[1].trim())}
 }
 $('doc').onchange=async e=>{
- const files=[...e.target.files],bad=[];let fell=false,n=0;
+ const bad=[],files=[];
+ for(const f of e.target.files){try{files.push(...(f.type==='application/pdf'?await pages(f):[f]))}catch(x){bad.push(f.name+': could not open PDF')}}let fell=false,n=0;
  for(const f of files){
   $('status').textContent=`Scanning ${++n} of ${files.length}…`;
   try{
@@ -171,6 +172,17 @@ $('keep').onclick=()=>{
  localStorage.setItem('people',JSON.stringify({...people(),[n]:d}));listPeople();$('status').textContent='Saved: '+n};
 $('who').onchange=()=>{const d=people()[$('who').value];for(const k in d||{})set(k,d[k])};
 $('forget').onclick=()=>{const p=people();delete p[$('who').value];localStorage.setItem('people',JSON.stringify(p));listPeople()};
+async function pages(f){
+ pdfjsLib.GlobalWorkerOptions.workerSrc='lib/pdf.worker.min.js';
+ const d=await pdfjsLib.getDocument({data:await f.arrayBuffer(),isEvalSupported:false}).promise,out=[];
+ for(let i=1;i<=Math.min(d.numPages,5);i++){
+  const p=await d.getPage(i),v=p.getViewport({scale:1}),view=p.getViewport({scale:2000/Math.max(v.width,v.height)}),c=document.createElement('canvas');
+  c.width=view.width;c.height=view.height;
+  await p.render({canvasContext:c.getContext('2d'),viewport:view}).promise;
+  const b=await new Promise(r=>c.toBlob(r,'image/jpeg',.92));b.name=f.name+' page '+i;out.push(b);
+ }
+ return out;
+}
 async function clean(f){
  const b=await createImageBitmap(f),k=2000/Math.max(b.width,b.height),c=document.createElement('canvas');
  c.width=b.width*k;c.height=b.height*k;const g=c.getContext('2d');g.filter='grayscale(1) contrast(1.4)';g.drawImage(b,0,0,c.width,c.height);return c;

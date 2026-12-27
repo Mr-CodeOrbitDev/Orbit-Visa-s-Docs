@@ -15,7 +15,8 @@
     "@tesseract.js-data/eng": "1.0.0",
     "@tesseract.js-data/ben": "1.0.0",
     "pdf-lib": "1.17.1",
-    "@capacitor-mlkit/document-scanner": "8.2.2"
+    "@capacitor-mlkit/document-scanner": "8.2.2",
+    "pdfjs-dist": "3.11.174"
   },
   "devDependencies": {
     "@capacitor/cli": "^8.0.0",
