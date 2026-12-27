@@ -88,3 +88,41 @@ const search=el('input',{type:'search',placeholder:'Search templates and files',
 const title=tabs.Home.querySelector('h1');title.replaceWith(el('h2',{textContent:'Templates'}));
 tabs.Home.prepend(el('div',{className:'hero',innerHTML:'<h1>FormFill</h1><p>Scan once, fill in seconds</p>'}),search,tools);
 tabs.Home.append(el('h2',{textContent:'Recent files'}),recent);drawRecent();
+
+// PDF page tools, compress, sign
+const sheetBox=el('div',{id:'panel',hidden:true});document.body.append(sheetBox);
+function panel(title,...nodes){sheetBox.innerHTML='';const msg=el('p',{id:'pmsg'});sheetBox.append(el('h2',{textContent:title}),...nodes,msg,el('button',{className:'alt',textContent:'Close',onclick:()=>sheetBox.hidden=true}));sheetBox.hidden=false;return t=>msg.textContent=t}
+const pdfInput=()=>el('input',{type:'file',accept:'application/pdf'});
+const loadPdf=async i=>{if(!i.files[0])throw Error('Choose a PDF first.');return PDFLib.PDFDocument.load(await i.files[0].arrayBuffer())};
+const action=(label,say,run)=>el('button',{textContent:label,onclick:async()=>{try{say()('Working…');await run();say()('Done.')}catch(e){say()(e.message)}}});
+function pageList(text,total){const out=new Set();for(const part of text.split(',')){const m=part.trim().match(/^(\d+)(?:-(\d+))?$/);if(!m)throw Error('Write pages like 1,3-5');for(let n=+m[1];n<=+(m[2]||m[1]);n++){if(n<1||n>total)throw Error('There is no page '+n);out.add(n-1)}}return[...out]}
+function pageTools(){const f=pdfInput(),t=el('input',{placeholder:'Pages, e.g. 1,3-5'});let say;const s=()=>say;
+ const edit=(label,fn)=>action(label,s,async()=>{const d=await loadPdf(f),list=pageList(t.value,d.getPageCount());await save(label.split(' ')[0].toLowerCase()+'.pdf',await(await fn(d,list)).saveAsBase64({dataUri:true}))});
+ say=panel('Page tools',f,t,
+ edit('Rotate pages',(d,l)=>{for(const n of l){const p=d.getPage(n);p.setRotation(PDFLib.degrees((p.getRotation().angle+90)%360))}return d}),
+ edit('Delete pages',(d,l)=>{if(l.length===d.getPageCount())throw Error('You cannot delete every page.');for(const n of l.sort((a,b)=>b-a))d.removePage(n);return d}),
+ edit('Extract pages',async(d,l)=>{const o=await PDFLib.PDFDocument.create();(await o.copyPages(d,l)).forEach(p=>o.addPage(p));return o}))}
+function compress(){const f=pdfInput();let say;
+ say=panel('Compress PDF',f,el('p',{textContent:'Pages become pictures, so text can no longer be selected.'}),action('Compress',()=>say,async()=>{
+  if(!f.files[0])throw Error('Choose a PDF first.');
+  pdfjsLib.GlobalWorkerOptions.workerSrc='lib/pdf.worker.min.js';
+  const d=await pdfjsLib.getDocument({data:await f.files[0].arrayBuffer(),isEvalSupported:false}).promise;let out;
+  for(let n=1;n<=d.numPages;n++){const p=await d.getPage(n),v=p.getViewport({scale:1}),big=p.getViewport({scale:1.4}),c=el('canvas',{width:big.width,height:big.height});
+   await p.render({canvasContext:c.getContext('2d'),viewport:big}).promise;
+   const size=[v.width,v.height],o=v.width>v.height?'l':'p';
+   if(out)out.addPage(size,o);else out=new jspdf.jsPDF({unit:'pt',format:size,orientation:o});
+   out.addImage(c.toDataURL('image/jpeg',.6),'JPEG',0,0,v.width,v.height)}
+  await save('compressed.pdf',out.output('datauristring'))}))}
+function sign(){const f=pdfInput(),n=el('input',{type:'number',min:1,value:1}),side=el('select');side.add(new Option('Bottom right','r'));side.add(new Option('Bottom left','l'));
+ const c=el('canvas',{id:'pad',width:600,height:220}),g=c.getContext('2d');let down=false,drawn=false,say;
+ g.lineWidth=4;g.lineCap='round';g.strokeStyle='#10245c';
+ const at=e=>{const r=c.getBoundingClientRect();return[(e.clientX-r.left)*600/r.width,(e.clientY-r.top)*220/r.height]};
+ c.onpointerdown=e=>{down=true;g.beginPath();g.moveTo(...at(e))};c.onpointermove=e=>{if(down){g.lineTo(...at(e));g.stroke();drawn=true}};c.onpointerup=c.onpointercancel=()=>down=false;
+ say=panel('Sign PDF',el('p',{textContent:'Sign only for yourself.'}),f,el('label',{textContent:'Page number'}),n,side,c,
+ el('button',{className:'alt',textContent:'Clear',onclick:()=>{g.clearRect(0,0,600,220);drawn=false}}),
+ action('Add signature',()=>say,async()=>{if(!drawn)throw Error('Draw your signature first.');
+  const d=await loadPdf(f),page=d.getPage(pageList(n.value,d.getPageCount())[0]),img=await d.embedPng(c.toDataURL()),{width}=page.getSize();
+  page.drawImage(img,{x:side.value==='r'?width-186:36,y:36,width:150,height:55});
+  await save('signed.pdf',await d.saveAsBase64({dataUri:true}))}))}
+for(const [name,ic,color,run] of [['Page tools','pdf','#e11d48',pageTools],['Compress','merge','#059669',compress],['Sign PDF','add','#4f46e5',sign]])
+ tools.append(el('button',{innerHTML:`<i style="--c:${color}">${icon(P[ic])}</i>${name}`,onclick:run}));

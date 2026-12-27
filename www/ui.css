@@ -33,3 +33,5 @@ svg.ic{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;str
 .doc{display:flex;gap:12px;align-items:center;text-align:left;background:var(--card);color:var(--ink);border:0;box-shadow:0 2px 12px #0000000d}
 .doc small{display:block;opacity:.6;font-weight:400}
 #sheet{border-top-color:#2563eb}
+#panel{position:fixed;inset:0;z-index:7;background:var(--bg);overflow:auto;padding:calc(20px + env(safe-area-inset-top)) 16px 30px}
+#pad{display:block;width:100%;background:#fff;border:1px dashed #888;border-radius:10px;touch-action:none;margin-bottom:10px}
